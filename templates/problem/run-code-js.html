@@ -1,0 +1,168 @@
+{% compress js %}
+<script>
+$(function () {
+    var runCodeUrl = '{{ url("problem_run_code", problem.code) }}';
+    var csrfToken = '{{ csrf_token }}';
+    var testResults = [];
+    var lastRunTime = 0;
+    var RUN_COOLDOWN = 5000;
+
+    function sourceCode() {
+        return window.ace_source
+            ? window.ace_source.getValue()
+            : ($('#id_source').val() || '');
+    }
+
+    function message(text, color) {
+        $('#run-inline-msg')
+            .stop(true, true)
+            .text(text)
+            .css('color', color || '#64748b')
+            .show()
+            .delay(3000)
+            .fadeOut();
+    }
+
+    function showDetail(index) {
+        var result = testResults[index];
+        if (!result) return;
+
+        $('#run-test-tabs .run-tab')
+            .removeClass('active')
+            .eq(index)
+            .addClass('active');
+
+        $('#run-input-display').text(result.input || '(empty)');
+        $('#run-stdout-display').text(result.stdout || '(empty)');
+
+        var status = result.status || {};
+        var info = [];
+        if (result.time) info.push(result.time + 's');
+        if (result.memory) info.push(result.memory + 'KB');
+
+        if (status.id === 3) {
+            $('#run-status-line').html(
+                '<span class="run-match"><i class="fa fa-check"></i> ' +
+                status.description + '</span> ' + info.join(', ')
+            );
+        } else if (status.id > 3) {
+            $('#run-status-line').html(
+                '<span class="run-mismatch"><i class="fa fa-times"></i> ' +
+                status.description + '</span> ' + info.join(', ')
+            );
+        } else {
+            $('#run-status-line').text(info.join(', ') || status.description || '');
+        }
+
+        if (result.compile_output) {
+            $('#run-compile-display').text(result.compile_output);
+            $('#run-compile-error').css('display', 'table-row');
+        } else {
+            $('#run-compile-error').hide();
+        }
+    }
+
+    function renderResults(isSample) {
+        var passed = 0;
+        var $tabs = $('#run-test-tabs').empty();
+
+        $.each(testResults, function (index, result) {
+            var ok = (result.status || {}).id === 3;
+            if (ok) passed++;
+
+            var icon = isSample
+                ? (ok
+                    ? '<i class="fa fa-check" style="color:#22c55e"></i>'
+                    : '<i class="fa fa-times" style="color:#ef4444"></i>')
+                : '<i class="fa fa-minus" style="color:#94a3b8"></i>';
+
+            $('<div class="run-tab">' + icon + ' #' + (index + 1) + '</div>')
+                .on('click', function () { showDetail(index); })
+                .appendTo($tabs);
+        });
+
+        if (isSample) {
+            $('#run-results-header').html(
+                passed === testResults.length
+                    ? '<span class="run-match"><i class="fa fa-check-circle"></i> ' +
+                      passed + '/' + testResults.length + ' ' + {{ _('passed')|htmltojs }} + '</span>'
+                    : '<span class="run-mismatch"><i class="fa fa-times-circle"></i> ' +
+                      (testResults.length - passed) + '/' + testResults.length +
+                      ' ' + {{ _('failed')|htmltojs }} + '</span>'
+            );
+        } else {
+            $('#run-results-header').html(
+                '<i class="fa fa-check-circle" style="color:#3b82f6"></i> ' +
+                {{ _('Run complete')|htmltojs }}
+            );
+        }
+
+        $('#run-code-results').show();
+        showDetail(0);
+    }
+
+    $('#use-custom-input').on('change', function () {
+        $('#run-custom-input-area').toggle(this.checked);
+    });
+
+    $('#run-code-btn').on('click', function () {
+        var $button = $(this);
+        var source = sourceCode();
+
+        if (!source.trim()) {
+            message({{ _('Please enter your source code first.')|htmltojs }}, '#ef4444');
+            return;
+        }
+
+        var now = Date.now();
+        if (now - lastRunTime < RUN_COOLDOWN) {
+            message(
+                {{ _('Please wait')|htmltojs }} + ' ' +
+                Math.ceil((RUN_COOLDOWN - (now - lastRunTime)) / 1000) + 's',
+                '#d97706'
+            );
+            return;
+        }
+
+        lastRunTime = now;
+        $button.prop('disabled', true);
+
+        var custom = $('#use-custom-input').is(':checked');
+
+        $('#run-code-output').show();
+        $('#run-code-loading').show();
+        $('#run-code-results, #run-error-msg, #run-no-sample-msg').hide();
+
+        $.ajax({
+            type: 'POST',
+            url: runCodeUrl,
+            dataType: 'json',
+            data: {
+                source: source,
+                language: $('#id_language').val(),
+                mode: custom ? 'custom' : 'sample',
+                input: custom ? $('#run-custom-input').val() : '',
+                csrfmiddlewaretoken: csrfToken
+            }
+        }).done(function (response) {
+            if (response.no_samples) {
+                $('#use-custom-input').prop('checked', true).trigger('change');
+                $('#run-no-sample-msg').show();
+                return;
+            }
+
+            testResults = response.results || [];
+            if (testResults.length) renderResults(!custom);
+        }).fail(function (xhr) {
+            var error = xhr.responseJSON && xhr.responseJSON.error;
+            $('#run-error-msg')
+                .text(error || {{ _('Failed to run code. Please try again.')|htmltojs }})
+                .show();
+        }).always(function () {
+            $('#run-code-loading').hide();
+            $button.prop('disabled', false);
+        });
+    });
+});
+</script>
+{% endcompress %}

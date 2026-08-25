@@ -14,11 +14,12 @@ from django.views.generic import RedirectView
 
 from judge.feed import AtomBlogFeed, AtomCommentFeed, AtomProblemFeed, BlogFeed, CommentFeed, ProblemFeed
 from judge.sitemap import sitemaps
-from judge.views import TitledTemplateView, api, blog, comment, contests, customtest, language, license, mailgun, organization, \
+from judge.views import TitledTemplateView, api, blog, comment, contests, \
+    customtest, language, license, mailgun, organization, \
     preview, problem, problem_download, problem_manage, ranked_submission, register, stats, status, submission, tag, \
     tasks, ticket, two_factor, user, widgets
-from judge.views.run_code import ProblemRunCodeView
 from judge.views.magazine import MagazinePage
+from judge.views.run_code import ProblemRunCodeView
 from judge.views.misc_config import MiscConfigEdit
 from judge.views.problem_data import ProblemDataView, ProblemSubmissionDiff, \
     problem_data_file, problem_init_view
